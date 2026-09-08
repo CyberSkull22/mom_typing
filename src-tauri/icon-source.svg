@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="50%" stop-color="#c026d3"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#e0d4ff" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="keyHL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#47bfff"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Rounded background -->
+  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#bg)"/>
+
+  <!-- Subtle inner highlight -->
+  <rect x="0" y="0" width="512" height="220" rx="112" ry="112" fill="#ffffff" opacity="0.08"/>
+
+  <!-- Keyboard body -->
+  <g filter="url(#glow)">
+    <rect x="68" y="156" width="376" height="232" rx="36" ry="36" fill="#1a0b2e" opacity="0.45"/>
+
+    <!-- Row 1 -->
+    <rect x="96" y="188" width="64" height="56" rx="12" fill="url(#key)"/>
+    <rect x="172" y="188" width="64" height="56" rx="12" fill="url(#key)"/>
+    <rect x="248" y="188" width="64" height="56" rx="12" fill="url(#keyHL)"/>
+    <rect x="324" y="188" width="64" height="56" rx="12" fill="url(#key)"/>
+
+    <!-- Row 2 -->
+    <rect x="96" y="256" width="64" height="56" rx="12" fill="url(#key)"/>
+    <rect x="172" y="256" width="64" height="56" rx="12" fill="url(#keyHL)"/>
+    <rect x="248" y="256" width="64" height="56" rx="12" fill="url(#key)"/>
+    <rect x="324" y="256" width="64" height="56" rx="12" fill="url(#key)"/>
+
+    <!-- Row 3: space bar -->
+    <rect x="124" y="324" width="264" height="36" rx="12" fill="url(#key)"/>
+  </g>
+
+  <!-- Sparkle top-right -->
+  <g fill="#fde68a" opacity="0.95">
+    <path d="M 400 88 L 410 108 L 430 118 L 410 128 L 400 148 L 390 128 L 370 118 L 390 108 Z"/>
+  </g>
+  <circle cx="110" cy="110" r="6" fill="#fde68a" opacity="0.7"/>
+  <circle cx="440" cy="400" r="5" fill="#67e8f9" opacity="0.8"/>
+</svg>
