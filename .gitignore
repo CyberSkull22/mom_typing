@@ -28,3 +28,6 @@ src-tauri/target
 
 # Superpowers brainstorm sessions
 .superpowers
+
+# Test coverage
+coverage
