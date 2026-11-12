@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { db, getChildrenOf, getRecentSessions } from '../../data/db';
+import { db, getRecentSessions } from '../../data/db';
 import type { Profile, Session } from '../../core/types';
 
 export default function ParentDashboard() {

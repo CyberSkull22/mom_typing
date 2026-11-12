@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router';
-import { db, createProfile } from '../../data/db';
+import { getAllChildProfiles, createProfile } from '../../data/db';
 import { useProfileStore } from '../../data/stores/sessionStore';
 import type { AgeGroup, Laterality, Profile } from '../../core/types';
 import { DEFAULT_SETTINGS } from '../../core/types';
@@ -15,12 +15,14 @@ export default function ChildHome() {
   const [laterality, setLaterality] = useState<Laterality>('non-etabli');
 
   useEffect(() => {
-    db.profiles
-      .where('role')
-      .equals('child')
-      .toArray()
-      .then((all) => setProfiles(all.filter((p) => !p.archived)));
-  }, []);
+    let cancelled = false;
+    getAllChildProfiles().then((all) => {
+      if (!cancelled) setProfiles(all);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [setProfiles]);
 
   const handleCreate = async () => {
     if (!name.trim()) return;

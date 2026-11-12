@@ -54,15 +54,12 @@ function remap(idMap: IdMap, oldId: string | undefined): string | undefined {
  * JSON.parse ne restaure pas les Date — on convertit à la volée les champs
  * connus. Préférable à un reviver générique qui pourrait corrompre des chaînes.
  */
-function reviveDates<T extends Record<string, unknown>>(
-  obj: T,
-  dateKeys: (keyof T)[],
-): T {
-  const out = { ...obj } as T;
+function reviveDates<T extends object>(obj: T, dateKeys: (keyof T)[]): T {
+  const out = { ...obj };
   for (const k of dateKeys) {
-    const v = out[k];
+    const v: unknown = out[k];
     if (typeof v === 'string') {
-      (out[k] as unknown) = new Date(v);
+      out[k] = new Date(v) as unknown as T[keyof T];
     }
   }
   return out;
@@ -106,7 +103,7 @@ function downloadJson(filename: string, data: unknown): void {
 }
 
 function sanitizeFilename(name: string): string {
-  return name.replace(/[^a-z0-9_\-]/gi, '_').slice(0, 40) || 'patient';
+  return name.replace(/[^a-z0-9_-]/gi, '_').slice(0, 40) || 'patient';
 }
 
 // ─── Export patient ───────────────────────────────────────

@@ -21,9 +21,10 @@ export default function Shop() {
   const [selectedCategory, setSelectedCategory] = useState<ShopCategory>('accessory');
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const profileId = currentProfile?.id;
   useEffect(() => {
-    if (currentProfile) loadProgress(currentProfile.id);
-  }, [currentProfile?.id]);
+    if (profileId) loadProgress(profileId);
+  }, [profileId, loadProgress]);
 
   // Feedback auto-dismiss (must be before any early return to respect rules of hooks)
   useEffect(() => {

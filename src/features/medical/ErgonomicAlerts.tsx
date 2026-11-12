@@ -42,6 +42,10 @@ const STRETCH_EXERCISES = [
   'Fais des cercles avec tes poignets.',
 ];
 
+function pickRandom<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
 export default function ErgonomicAlerts({
   postureInterval,
   eyeRestEnabled,
@@ -66,12 +70,10 @@ export default function ErgonomicAlerts({
 
     postureTimerRef.current = setInterval(
       () => {
-        const tip =
-          POSTURE_TIPS[Math.floor(Math.random() * POSTURE_TIPS.length)];
         showAlert({
           type: 'posture',
           title: 'Posture !',
-          message: tip,
+          message: pickRandom(POSTURE_TIPS),
           icon: '🪑',
         });
       },
@@ -89,14 +91,10 @@ export default function ErgonomicAlerts({
 
     eyeTimerRef.current = setInterval(
       () => {
-        const exercise =
-          EYE_REST_EXERCISES[
-            Math.floor(Math.random() * EYE_REST_EXERCISES.length)
-          ];
         showAlert({
           type: 'eye-rest',
           title: 'Repos des yeux',
-          message: exercise,
+          message: pickRandom(EYE_REST_EXERCISES),
           icon: '👁️',
         });
       },
@@ -108,24 +106,21 @@ export default function ErgonomicAlerts({
     };
   }, [active, eyeRestEnabled]);
 
-  // Fatigue detection
-  useEffect(() => {
-    if (!active) return;
-
-    if (fatigueScore >= 70) {
-      const stretch =
-        STRETCH_EXERCISES[
-          Math.floor(Math.random() * STRETCH_EXERCISES.length)
-        ];
-      showAlert({
+  // Fatigue : une alerte à chaque changement de score tant que la session est active et ≥ 70.
+  // État ajusté pendant le rendu (pas d'effet) quand (active, fatigueScore) change.
+  const [seenFatigue, setSeenFatigue] = useState({ active, fatigueScore });
+  if (seenFatigue.active !== active || seenFatigue.fatigueScore !== fatigueScore) {
+    setSeenFatigue({ active, fatigueScore });
+    if (active && fatigueScore >= 70) {
+      setCurrentAlert({
         type: 'fatigue',
         title: 'Tu es fatigué(e) ?',
-        message: `On dirait que tu te fatigues. ${stretch}`,
+        message: `On dirait que tu te fatigues. ${pickRandom(STRETCH_EXERCISES)}`,
         icon: '😴',
         action: 'Faire une pause',
       });
     }
-  }, [fatigueScore, active]);
+  }
 
   return (
     <AnimatePresence>

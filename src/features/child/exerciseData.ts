@@ -1,9 +1,5 @@
 import type { Exercise, AgeGroup, ExerciseLevel, AdventureZone, ZoneId } from '../../core/types';
 
-// ─── Home Row AZERTY ──────────────────────────────────────
-
-const homeRowKeys = 'qsdfghjklm';
-
 // ─── Exercise Bank ────────────────────────────────────────
 
 const exercises: Exercise[] = [
@@ -249,59 +245,34 @@ export function isZoneUnlocked(zoneId: ZoneId, totalStars: number): boolean {
 
 // ─── Adaptive Exercise Generator ──────────────────────────
 //
-// 🎯 USER CONTRIBUTION OPPORTUNITY
-//
-// This function builds a "Mission Spéciale" exercise that targets
-// the child's weakest keys (tracked in Progress.weakKeys by the
-// typing engine). This is where gamification meets rehabilitation:
-// a therapist would do this manually — we're automating it.
-//
-// WHY THIS DECISION MATTERS:
-// - Too random → feels like noise, child gets frustrated
-// - Too repetitive (just "k k k k") → not fun, low engagement
-// - Too realistic (full words) → may not hit the weak keys enough
-//
-// CONSTRAINTS:
-// - AZERTY layout, French context
-// - Must include EACH weak key at least 3 times (for statistical
-//   significance in the post-session metrics)
-// - Total length: ~30 chars for young (4-7), ~60 for older (7-12)
-// - Should be "typeable" — no random garbage like "xqwp"
-//
-// APPROACHES YOU COULD PICK:
-//   A) Syllable injection: build CV pairs like "ka ke ki" using weak
-//      consonants + all vowels — medically sound, feels structured
-//   B) Word cherry-picking: filter a French word list to words rich
-//      in the weak keys — most natural but requires a dictionary
-//   C) Pattern drilling: alternate weak key with a strong key like
-//      "k f k f k j k j" — classic finger isolation exercise
-//   D) Mix: start with pattern drilling, progress to syllables
-//
-// ─────────────────────────────────────────────────────────
+// Construit le contenu d'une « Mission Spéciale » qui cible les touches les plus
+// faibles de l'enfant (Progress.weakKeys). Stratégie actuelle : « pattern drilling »
+// (alternance touche faible / touche d'ancrage, ex. « kf kf kf »), classique en
+// isolation de doigt. Les 3 premières touches faibles sont travaillées.
+
+const ANCHOR_KEYS = ['f', 'j'] as const;
 
 /**
- * 🎯 TODO (USER CONTRIBUTION):
- * Implement the content generation strategy. 5-10 lines.
- *
- * @param weakKeys - keys with >30% error rate (up to 5 keys)
- * @param ageGroup - '4-7' or '7-12' — affects length and complexity
- * @returns a string ready to be used as Exercise.content
+ * @param weakKeys - touches à fort taux d'erreur
+ * @param ageGroup - '4-7' (séquences courtes) ou '7-12'
+ * @returns un texte utilisable comme Exercise.content
  */
 export function generateAdaptiveContent(
   weakKeys: string[],
   ageGroup: AgeGroup,
 ): string {
-  // Fallback if no weak keys detected yet
+  // Aucune touche faible détectée : exercice de repos par défaut
   if (weakKeys.length === 0) {
     return ageGroup === '4-7' ? 'f j f j f j' : 'fjdk slmq fjdk slmq';
   }
 
-  // TODO: replace this placeholder with your chosen strategy.
-  // Current placeholder = Approach C (pattern drilling) as a safe default.
-  const anchor = ageGroup === '4-7' ? 'f' : 'j';
   const targetCount = ageGroup === '4-7' ? 5 : 10;
   const parts: string[] = [];
   for (const key of weakKeys.slice(0, 3)) {
+    // L'ancre doit différer de la touche travaillée (sinon « ff ff ff »)
+    const anchor = ANCHOR_KEYS[ageGroup === '4-7' ? 0 : 1] !== key
+      ? ANCHOR_KEYS[ageGroup === '4-7' ? 0 : 1]
+      : ANCHOR_KEYS.find((a) => a !== key)!;
     for (let i = 0; i < targetCount; i++) {
       parts.push(`${key}${anchor}`);
     }

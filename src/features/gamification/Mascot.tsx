@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, type TargetAndTransition } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import type { MascotConfig, MascotMood } from '../../core/types';
 import { MASCOT_EMOJIS } from '../../core/types';
@@ -20,15 +20,15 @@ interface MascotProps {
  * - Speech bubble carries contextual encouragement
  */
 export default function Mascot({ config, mood, size = 'medium', message }: MascotProps) {
-  const [currentMessage, setCurrentMessage] = useState<string | undefined>(message);
+  // Le message affiché est dérivé de la prop ; on mémorise seulement celui qu'on a déjà masqué.
+  const [expiredMessage, setExpiredMessage] = useState<string | undefined>(undefined);
+  const currentMessage = message !== expiredMessage ? message : undefined;
 
-  // Clear message after a short delay so it doesn't linger forever
+  // Masque le message après un court délai pour qu'il ne reste pas indéfiniment
   useEffect(() => {
-    if (message) {
-      setCurrentMessage(message);
-      const timer = setTimeout(() => setCurrentMessage(undefined), 2500);
-      return () => clearTimeout(timer);
-    }
+    if (!message) return;
+    const timer = setTimeout(() => setExpiredMessage(message), 2500);
+    return () => clearTimeout(timer);
   }, [message]);
 
   const sizeClass = {
@@ -43,7 +43,7 @@ export default function Mascot({ config, mood, size = 'medium', message }: Masco
   const emoji = mood === 'celebrate' ? MASCOT_EMOJIS[config.type][5] ?? baseEmoji : baseEmoji;
 
   // Animation variants per mood — drives the "personality" of reactions
-  const animationByMood: Record<MascotMood, object> = {
+  const animationByMood: Record<MascotMood, TargetAndTransition> = {
     idle: {
       y: [0, -4, 0],
       transition: { repeat: Infinity, duration: 2, ease: 'easeInOut' },
@@ -118,74 +118,4 @@ export default function Mascot({ config, mood, size = 'medium', message }: Masco
       )}
     </div>
   );
-}
-
-// ─── Mood selection logic ────────────────────────────────
-// This is the "brain" of the mascot: given the current game state,
-// which mood should be displayed?
-//
-// 🎯 USER CONTRIBUTION OPPORTUNITY (see below)
-
-export interface MascotContext {
-  fatigueScore: number;      // 0-100, from metrics
-  recentAccuracy: number;    // 0-100, accuracy over last ~10 keystrokes
-  combo: number;             // consecutive correct keystrokes
-  isComplete: boolean;       // exercise just finished
-  justErrored: boolean;      // last keystroke was wrong
-}
-
-/**
- * 🎯 TODO (USER CONTRIBUTION):
- * Implement the mood selection logic below. This function decides what
- * personality the mascot shows to the child, which is the #1 engagement
- * lever for ages 4-7.
- *
- * The decision matters because:
- * - Too reactive → mascot feels frantic, overwhelming for kids with
- *   sensory sensitivities (a real concern for your neurodiverse users)
- * - Too calm → mascot feels unresponsive, child doesn't feel "seen"
- * - Wrong trigger order → e.g. if "justErrored" beats "combo>10",
- *   a tiny slip ruins a celebration moment
- *
- * Priority order you should consider (but you decide!):
- *   1. Completion → 'celebrate' (the big moment, always wins)
- *   2. High fatigue (≥70) → 'sleepy' (medical: signals rest)
- *   3. Combo milestones (e.g. ≥10) → 'cheer'
- *   4. Recent error → 'encourage' (NOT sad — we never shame the child)
- *   5. Recent accuracy ≥90% → 'happy'
- *   6. Default → 'idle'
- *
- * Trade-offs to consider:
- *   - Should 'encourage' persist for multiple frames or just one?
- *   - Should 'cheer' override 'sleepy'? (probably not — rest > fun)
- *   - Does the child need feedback on *every* state or only milestones?
- *
- * Implement 5-10 lines below that return the right MascotMood.
- */
-export function selectMascotMood(ctx: MascotContext): MascotMood {
-  // TODO: implement your mood selection logic here
-  // Placeholder: always idle (replace me!)
-  if (ctx.isComplete) return 'celebrate';
-  if (ctx.fatigueScore >= 70) return 'sleepy';
-  if (ctx.combo >= 10) return 'cheer';
-  if (ctx.justErrored) return 'encourage';
-  if (ctx.recentAccuracy >= 90) return 'happy';
-  return 'idle';
-}
-
-// ─── Mood messages (random encouragement pool) ───────────
-
-export const MASCOT_MESSAGES: Record<MascotMood, string[]> = {
-  idle: [],
-  happy: ['Super !', 'Continue !', 'Trop bien !', 'Bravo !'],
-  cheer: ['Incroyable !', 'Tu déchires !', 'Combo !', 'Wow !'],
-  encourage: ['Pas grave !', 'Tu peux le faire !', 'Essaie encore !', 'Courage !'],
-  sleepy: ['On fait une pause ?', 'Tes doigts sont fatigués...', 'Détends-toi 💜'],
-  celebrate: ['BRAVO !', 'Tu es génial !', 'Exercice terminé !', 'Champion !'],
-};
-
-export function pickMessage(mood: MascotMood): string | undefined {
-  const pool = MASCOT_MESSAGES[mood];
-  if (pool.length === 0) return undefined;
-  return pool[Math.floor(Math.random() * pool.length)];
 }

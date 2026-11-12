@@ -1,42 +1,6 @@
-import { create } from 'zustand';
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-export type ToastKind = 'success' | 'error' | 'info';
-
-interface ToastItem {
-  id: string;
-  kind: ToastKind;
-  message: string;
-}
-
-interface ToastStore {
-  toasts: ToastItem[];
-  push: (kind: ToastKind, message: string) => void;
-  dismiss: (id: string) => void;
-}
-
-export const useToastStore = create<ToastStore>((set) => ({
-  toasts: [],
-  push: (kind, message) => {
-    const id = crypto.randomUUID();
-    set((state) => ({ toasts: [...state.toasts, { id, kind, message }] }));
-    setTimeout(() => {
-      set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
-    }, 4000);
-  },
-  dismiss: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
-}));
-
-export function useToast() {
-  const push = useToastStore((s) => s.push);
-  return {
-    success: (msg: string) => push('success', msg),
-    error: (msg: string) => push('error', msg),
-    info: (msg: string) => push('info', msg),
-  };
-}
+import { useToastStore, type ToastKind } from './toastStore';
 
 const KIND_STYLES: Record<ToastKind, string> = {
   success: 'bg-emerald-600 text-white',
@@ -94,3 +58,9 @@ export function ToastViewport() {
     </div>
   );
 }
+
+// Shim de compatibilité : `useToast` / `useToastStore` vivent désormais dans `toastStore.ts`,
+// mais des fichiers actuellement illisibles (cf. rapport d'audit) les importent encore d'ici.
+// À supprimer quand ces fichiers auront été restaurés et leurs imports migrés.
+// eslint-disable-next-line react-refresh/only-export-components
+export { useToast, useToastStore } from './toastStore';
