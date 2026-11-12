@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useProgressStore } from '../../data/stores/progressStore';
+import { DAILY_REWARD_COINS, canClaimDailyReward, getLocalDateString } from '../../core/rewards';
 
 /**
  * Daily login reward popup — shown once per day on the adventure map.
@@ -11,17 +12,13 @@ import { useProgressStore } from '../../data/stores/progressStore';
  */
 export default function DailyReward() {
   const { progress, claimDailyReward } = useProgressStore();
-  const [show, setShow] = useState(false);
+  const [today] = useState(() => getLocalDateString());
+  const [dismissed, setDismissed] = useState(false);
   const [claimed, setClaimed] = useState<{ coins: number } | null>(null);
 
-  useEffect(() => {
-    if (!progress) return;
-    const today = new Date().toISOString().slice(0, 10);
-    // Show popup if not claimed today
-    if (progress.dailyReward.lastClaimedDate !== today) {
-      setShow(true);
-    }
-  }, [progress?.profileId]);
+  // Visible tant qu'il reste une récompense à prendre aujourd'hui (ou que la confirmation est affichée)
+  const needsClaim = progress ? canClaimDailyReward(progress.dailyReward, today) : false;
+  const show = !dismissed && (claimed !== null || needsClaim);
 
   const handleClaim = async () => {
     const result = await claimDailyReward();
@@ -31,15 +28,18 @@ export default function DailyReward() {
   };
 
   const handleClose = () => {
-    setShow(false);
+    setDismissed(true);
     setClaimed(null);
   };
 
   if (!progress || !show) return null;
 
-  // Daily cycle: day 0-6, matches progressStore DAILY_REWARD_COINS
-  const currentDay = progress.dailyReward.currentDay % 7;
-  const rewards = [10, 10, 15, 15, 20, 20, 50];
+  // Case du jour dans le cycle de 7 : après réclamation, `currentDay` a déjà été incrémenté.
+  const cycle = DAILY_REWARD_COINS.length;
+  const currentDay = claimed
+    ? (progress.dailyReward.currentDay - 1) % cycle
+    : progress.dailyReward.currentDay % cycle;
+  const rewards = DAILY_REWARD_COINS;
 
   return (
     <AnimatePresence>
@@ -62,7 +62,7 @@ export default function DailyReward() {
                 transition={{ repeat: Infinity, duration: 2 }}
                 className="text-7xl mb-2"
               >
-                {claimed ? '🎁' : '🎁'}
+                🎁
               </motion.div>
               <h2 className="text-white font-bold text-2xl">
                 {claimed ? 'Bravo !' : 'Cadeau du jour !'}

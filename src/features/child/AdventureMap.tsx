@@ -8,6 +8,7 @@ import {
   getExerciseById,
   buildAdaptiveExercise,
 } from './exerciseData';
+import { adaptiveStorageKey } from './resolveExercise';
 import Mascot from '../gamification/Mascot';
 import DailyReward from '../gamification/DailyReward';
 import type { AdventureZone, Exercise } from '../../core/types';
@@ -18,9 +19,10 @@ export default function AdventureMap() {
   const { progress, loadProgress } = useProgressStore();
   const [selectedZone, setSelectedZone] = useState<AdventureZone | null>(null);
 
+  const profileId = currentProfile?.id;
   useEffect(() => {
-    if (currentProfile) loadProgress(currentProfile.id);
-  }, [currentProfile?.id]);
+    if (profileId) loadProgress(profileId);
+  }, [profileId, loadProgress]);
 
   useEffect(() => {
     if (!currentProfile) navigate('/');
@@ -47,7 +49,7 @@ export default function AdventureMap() {
   const handleAdaptiveMission = () => {
     const weakKeys = progress?.weakKeys ?? [];
     const ex = buildAdaptiveExercise(weakKeys, currentProfile.ageGroup);
-    sessionStorage.setItem(`exercise:${ex.id}`, JSON.stringify(ex));
+    sessionStorage.setItem(adaptiveStorageKey(ex.id), JSON.stringify(ex));
     navigate(`/child/play/${ex.id}`);
   };
 

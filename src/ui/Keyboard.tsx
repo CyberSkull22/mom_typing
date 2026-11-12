@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AZERTY_LAYOUT, getFingerColor } from '../core/engine/keyboardMap';
 import type { Finger } from '../core/types';
 
@@ -47,11 +47,14 @@ export default function Keyboard({
   size = 'large',
   visible = true,
 }: KeyboardProps) {
+  // Chaque nouvelle frappe relance l'ondulation : on ajuste l'état pendant le rendu
+  // (pas d'effet) quand `lastPressed` change.
+  const [seenPress, setSeenPress] = useState(lastPressed);
   const [rippleId, setRippleId] = useState(0);
-
-  useEffect(() => {
+  if (lastPressed !== seenPress) {
+    setSeenPress(lastPressed);
     if (lastPressed) setRippleId((n) => n + 1);
-  }, [lastPressed]);
+  }
 
   if (!visible) return null;
 
@@ -71,7 +74,7 @@ export default function Keyboard({
     const fingerColor = finger ? getFingerColor(finger) : '#6b7280';
     let bgFrom = fingerColor;
     let bgTo = shade(fingerColor, 0.28);
-    let textColor = 'text-white';
+    const textColor = 'text-white';
 
     if (isLastPressed) {
       bgFrom = pressedCorrect ? '#22c55e' : '#ef4444';

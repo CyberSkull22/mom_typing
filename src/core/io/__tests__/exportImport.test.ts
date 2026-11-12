@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { remapPatientImport } from '../exportImport';
-import type { PatientExport, Profile, Session, MedicalNote, SessionProtocol, Progress } from '../../types';
+import type { PatientExport, MedicalNote, SessionProtocol } from '../../types';
 import { makeProfile, makeSession, makeProgress } from '../../../test/helpers';
 
 /**

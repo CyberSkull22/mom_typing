@@ -1,5 +1,13 @@
 import { create } from 'zustand';
-import type { Progress, MascotConfig, DailyRewardState } from '../../core/types';
+import type { Progress, MascotConfig } from '../../core/types';
+import {
+  applyXp,
+  claimDailyReward as computeDailyReward,
+  createDefaultProgress,
+  DEFAULT_MASCOT,
+  getLocalDateString,
+  getStreakMultiplier,
+} from '../../core/rewards';
 import { getProgress, upsertProgress } from '../db';
 
 interface ProgressStore {
@@ -20,43 +28,6 @@ interface ProgressStore {
   getStreakMultiplier: () => number;
 }
 
-const DEFAULT_MASCOT: MascotConfig = {
-  type: 'cat',
-  name: 'Moustache',
-  level: 1,
-};
-
-const DEFAULT_DAILY_REWARD: DailyRewardState = {
-  lastClaimedDate: '',
-  currentDay: 0,
-  claimed: false,
-};
-
-const DEFAULT_PROGRESS: Omit<Progress, 'profileId'> = {
-  level: 1,
-  xp: 0,
-  coins: 0,
-  storyChapter: 1,
-  badges: [],
-  unlockedItems: [],
-  weeklyStreak: 0,
-  lastPlayedAt: new Date(),
-  weakKeys: [],
-  mascot: { ...DEFAULT_MASCOT },
-  dailyReward: { ...DEFAULT_DAILY_REWARD },
-  completedExercises: {},
-  zoneProgress: {},
-};
-
-const XP_PER_LEVEL = 100;
-
-// Daily reward schedule: coins per day in a 7-day cycle, bonus at day 7
-const DAILY_REWARD_COINS = [10, 10, 15, 15, 20, 20, 50];
-
-function getTodayString(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export const useProgressStore = create<ProgressStore>((set, get) => ({
   progress: null,
   loading: false,
@@ -65,14 +36,14 @@ export const useProgressStore = create<ProgressStore>((set, get) => ({
     set({ loading: true });
     let progress = await getProgress(profileId);
     if (!progress) {
-      progress = { profileId, ...DEFAULT_PROGRESS };
+      progress = createDefaultProgress(profileId);
       await upsertProgress(progress);
     }
     // Migrate old progress records missing new fields
     let needsUpdate = false;
     if (progress.coins === undefined) { progress.coins = 0; needsUpdate = true; }
     if (!progress.mascot) { progress.mascot = { ...DEFAULT_MASCOT }; needsUpdate = true; }
-    if (!progress.dailyReward) { progress.dailyReward = { ...DEFAULT_DAILY_REWARD }; needsUpdate = true; }
+    if (!progress.dailyReward) { progress.dailyReward = createDefaultProgress(profileId).dailyReward; needsUpdate = true; }
     if (!progress.completedExercises) { progress.completedExercises = {}; needsUpdate = true; }
     if (!progress.zoneProgress) { progress.zoneProgress = {}; needsUpdate = true; }
     if (needsUpdate) await upsertProgress(progress);
@@ -83,18 +54,8 @@ export const useProgressStore = create<ProgressStore>((set, get) => ({
     const { progress } = get();
     if (!progress) return;
 
-    // Apply streak multiplier
-    const multiplier = get().getStreakMultiplier();
-    const boostedAmount = Math.round(amount * multiplier);
-
-    let newXP = progress.xp + boostedAmount;
-    let newLevel = progress.level;
-
-    // Level up
-    while (newXP >= XP_PER_LEVEL) {
-      newXP -= XP_PER_LEVEL;
-      newLevel++;
-    }
+    const boostedAmount = Math.round(amount * getStreakMultiplier(progress.weeklyStreak));
+    const { xp: newXP, level: newLevel } = applyXp(progress, boostedAmount);
 
     // Mascot levels up with player
     const mascot = { ...progress.mascot, level: newLevel };
@@ -197,7 +158,7 @@ export const useProgressStore = create<ProgressStore>((set, get) => ({
       [exerciseId]: Math.max(prev, stars),
     };
 
-    let zoneProgress = { ...progress.zoneProgress };
+    const zoneProgress = { ...progress.zoneProgress };
     if (zoneId) {
       // Recalculate zone total from completedExercises is more accurate,
       // but for simplicity we track incremental star gains
@@ -214,34 +175,22 @@ export const useProgressStore = create<ProgressStore>((set, get) => ({
     const { progress } = get();
     if (!progress) return null;
 
-    const today = getTodayString();
-    if (progress.dailyReward.lastClaimedDate === today) return null; // already claimed
-
-    const nextDay = (progress.dailyReward.currentDay % 7); // 0-6 cycle
-    const coins = DAILY_REWARD_COINS[nextDay];
-
-    const dailyReward: DailyRewardState = {
-      lastClaimedDate: today,
-      currentDay: nextDay + 1,
-      claimed: true,
-    };
+    const claim = computeDailyReward(progress.dailyReward, getLocalDateString());
+    if (!claim) return null; // already claimed today
 
     const updated = {
       ...progress,
-      coins: progress.coins + coins,
-      dailyReward,
+      coins: progress.coins + claim.coins,
+      dailyReward: claim.next,
     };
     await upsertProgress(updated);
     set({ progress: updated });
 
-    return { coins };
+    return { coins: claim.coins };
   },
 
   getStreakMultiplier: () => {
     const { progress } = get();
-    if (!progress) return 1;
-    if (progress.weeklyStreak >= 7) return 2;
-    if (progress.weeklyStreak >= 3) return 1.5;
-    return 1;
+    return progress ? getStreakMultiplier(progress.weeklyStreak) : 1;
   },
 }));

@@ -1,186 +1,103 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeystrokeData, SessionMetrics } from '../types';
-import { getFingerForKey } from './keyboardMap';
-import { computeSessionMetrics } from '../metrics';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import {
+  createTypingState,
+  pressBackspace,
+  pressCharacter,
+  releaseKey,
+  tickElapsed,
+  type TypingEngineInternal,
+  type TypingEngineState,
+} from './typingState';
+
+export type { TypingEngineState } from './typingState';
 
 export interface TypingEngineOptions {
   autoStopOnFatigue?: boolean;
+  /** Appelé une fois, quand la session s'arrête à cause de la fatigue. */
   onFatigueStop?: () => void;
 }
 
-export interface TypingEngineState {
-  /** The text the user must type */
-  targetText: string;
-  /** Current position in the target text */
-  position: number;
-  /** All keystrokes recorded */
-  keystrokes: KeystrokeData[];
-  /** Whether the session is active */
-  isActive: boolean;
-  /** Whether the session is complete */
-  isComplete: boolean;
-  /** Whether session ended due to fatigue */
-  endedByFatigue: boolean;
-  /** Live metrics (updated after each keystroke) */
-  metrics: SessionMetrics | null;
-  /** Session start timestamp */
-  startTime: number | null;
-  /** Elapsed time in ms */
-  elapsed: number;
+const TICK_MS = 200;
+
+/** Ne garde que la partie publique de l'état interne. */
+function toPublicState(s: TypingEngineInternal): TypingEngineState {
+  return {
+    targetText: s.targetText,
+    position: s.position,
+    keystrokes: s.keystrokes,
+    results: s.results,
+    isActive: s.isActive,
+    isComplete: s.isComplete,
+    endedByFatigue: s.endedByFatigue,
+    metrics: s.metrics,
+    startTime: s.startTime,
+    elapsed: s.elapsed,
+  };
 }
 
-const INITIAL_STATE: TypingEngineState = {
-  targetText: '',
-  position: 0,
-  keystrokes: [],
-  isActive: false,
-  isComplete: false,
-  endedByFatigue: false,
-  metrics: null,
-  startTime: null,
-  elapsed: 0,
-};
-
+/**
+ * Hook mince au-dessus de l'état pur de `typingState.ts` : il ne fait que brancher
+ * le clavier, l'horloge et le changement de texte.
+ */
 export function useTypingEngine(targetText: string, options?: TypingEngineOptions) {
-  const [state, setState] = useState<TypingEngineState>({
-    ...INITIAL_STATE,
-    targetText,
-  });
-
-  const lastCharShownAt = useRef<number>(Date.now());
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pendingKeyDowns = useRef<Map<string, { timestamp: number; index: number }>>(new Map());
-
-  // Update target text when it changes
-  useEffect(() => {
-    setState({ ...INITIAL_STATE, targetText });
-  }, [targetText]);
-
-  // Timer for elapsed time
-  useEffect(() => {
-    if (state.isActive && !state.isComplete) {
-      timerRef.current = setInterval(() => {
-        setState((prev) => ({
-          ...prev,
-          elapsed: prev.startTime ? Date.now() - prev.startTime : 0,
-        }));
-      }, 200);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [state.isActive, state.isComplete]);
-
-  const handleKeyPress = useCallback(
-    (event: KeyboardEvent) => {
-      // Ignore modifier keys, function keys, etc.
-      if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.key.length > 1 && event.key !== 'Backspace') return;
-
-      setState((prev) => {
-        if (prev.isComplete) return prev;
-
-        const now = Date.now();
-
-        // Start session on first keystroke
-        const startTime = prev.startTime ?? now;
-        const isActive = true;
-
-        // Handle backspace — just go back one position, no keystroke recorded
-        if (event.key === 'Backspace') {
-          if (prev.position <= 0) return prev;
-          return {
-            ...prev,
-            position: prev.position - 1,
-            isActive,
-            startTime,
-          };
-        }
-
-        const expectedKey = prev.targetText[prev.position];
-        const typedKey = event.key;
-        const correct = typedKey === expectedKey;
-        const reactionTime = now - lastCharShownAt.current;
-
-        const keystroke: KeystrokeData = {
-          key: typedKey,
-          expectedKey,
-          finger: getFingerForKey(expectedKey),
-          timestamp: now,
-          correct,
-          reactionTime,
-        };
-
-        const newKeystrokes = [...prev.keystrokes, keystroke];
-        const keystrokeIndex = newKeystrokes.length - 1;
-        const newPosition = prev.position + 1;
-        const isComplete = newPosition >= prev.targetText.length;
-        const elapsed = now - startTime;
-
-        // Track keydown timestamp for pressDuration calculation
-        pendingKeyDowns.current.set(typedKey, { timestamp: now, index: keystrokeIndex });
-
-        // Update when next char was shown
-        lastCharShownAt.current = now;
-
-        const metrics = computeSessionMetrics(newKeystrokes, elapsed);
-
-        // Auto-stop on fatigue
-        const fatigueTriggered =
-          options?.autoStopOnFatigue &&
-          metrics.fatigueScore >= 70 &&
-          !prev.endedByFatigue;
-
-        if (fatigueTriggered) {
-          options?.onFatigueStop?.();
-        }
-
-        return {
-          ...prev,
-          position: newPosition,
-          keystrokes: newKeystrokes,
-          isActive,
-          isComplete: isComplete || !!fatigueTriggered,
-          endedByFatigue: !!fatigueTriggered,
-          metrics,
-          startTime,
-          elapsed,
-        };
-      });
-    },
-    [],
+  const [state, setState] = useState<TypingEngineInternal>(() =>
+    createTypingState(targetText, Date.now()),
   );
 
-  // Handle keyup — calculate pressDuration
-  const handleKeyUp = useCallback((event: KeyboardEvent) => {
-    const pending = pendingKeyDowns.current.get(event.key);
-    if (!pending) return;
+  // Nouveau texte → nouvel état (ajustement pendant le rendu, cf. doc React « You Might Not Need an Effect »).
+  // Préférer remonter le composant avec `key={texte}` : ici l'horloge n'est pas lisible (rendu pur).
+  if (state.targetText !== targetText) {
+    setState(createTypingState(targetText, null));
+  }
 
-    const pressDuration = Date.now() - pending.timestamp;
-    pendingKeyDowns.current.delete(event.key);
+  const autoStop = options?.autoStopOnFatigue ?? false;
 
-    setState((prev) => {
-      if (pending.index >= prev.keystrokes.length) return prev;
-      const updated = [...prev.keystrokes];
-      updated[pending.index] = { ...updated[pending.index], pressDuration };
-      return { ...prev, keystrokes: updated };
-    });
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.repeat) return; // une touche maintenue ne doit pas compter comme plusieurs frappes
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key.length > 1 && event.key !== 'Backspace') return;
+
+    const now = Date.now();
+    setState((prev) =>
+      event.key === 'Backspace'
+        ? pressBackspace(prev, now)
+        : pressCharacter(prev, { key: event.key, code: event.code }, now, autoStop),
+    );
+  });
+
+  const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
+    const now = Date.now();
+    setState((prev) => releaseKey(prev, event.code, now));
+  });
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => onKeyDown(e);
+    const up = (e: KeyboardEvent) => onKeyUp(e);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
   }, []);
 
-  // Attach keyboard listeners
+  // Chronomètre
+  const ticking = state.isActive && !state.isComplete;
   useEffect(() => {
-    window.addEventListener('keydown', handleKeyPress);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyPress);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, [handleKeyPress, handleKeyUp]);
+    if (!ticking) return;
+    const id = setInterval(() => setState((prev) => tickElapsed(prev, Date.now())), TICK_MS);
+    return () => clearInterval(id);
+  }, [ticking]);
+
+  // Notification d'arrêt pour fatigue (effet de bord : hors du réducteur)
+  const notifyFatigueStop = useEffectEvent(() => options?.onFatigueStop?.());
+  useEffect(() => {
+    if (state.endedByFatigue) notifyFatigueStop();
+  }, [state.endedByFatigue]);
 
   const reset = useCallback(() => {
-    lastCharShownAt.current = Date.now();
-    setState({ ...INITIAL_STATE, targetText: state.targetText });
-  }, [state.targetText]);
+    setState((prev) => createTypingState(prev.targetText, Date.now()));
+  }, []);
 
-  return { ...state, reset };
+  return { ...toPublicState(state), reset };
 }

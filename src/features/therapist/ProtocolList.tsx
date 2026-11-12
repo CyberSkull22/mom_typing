@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   getProtocolsForPatient,
@@ -6,7 +6,7 @@ import {
   createProtocol,
 } from '../../data/db';
 import { useProtocolRunStore } from '../../data/stores/protocolStore';
-import { useToast } from '../../ui/Toast';
+import { useToast } from '../../ui/toastStore';
 import ConfirmDialog from '../../ui/ConfirmDialog';
 import type { SessionProtocol } from '../../core/types';
 
@@ -21,11 +21,14 @@ export default function ProtocolList({ patientId }: ProtocolListProps) {
   const [protocols, setProtocols] = useState<SessionProtocol[]>([]);
   const [toArchive, setToArchive] = useState<SessionProtocol | null>(null);
 
-  const load = () => getProtocolsForPatient(patientId).then(setProtocols);
+  const load = useCallback(
+    () => getProtocolsForPatient(patientId).then(setProtocols),
+    [patientId],
+  );
 
   useEffect(() => {
     load();
-  }, [patientId]);
+  }, [load]);
 
   const handleRun = (proto: SessionProtocol) => {
     startRun(proto);
