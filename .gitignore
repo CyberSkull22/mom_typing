@@ -28,3 +28,6 @@ src-tauri/target
 
 # Superpowers brainstorm sessions
 .superpowers
+
+# local Claude settings (chemins machine locale)
+.claude/settings.local.json
